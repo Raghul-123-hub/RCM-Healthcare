@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RCM Denial Prevention Engine</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --medical-blue: #2f80ed;
+            --teal: #33d1c6;
+            --cyan: #7ee8fa;
+            --purple: #8b5cf6;
+            --bg-start: #eef7ff;
+            --bg-end: #ffffff;
+            --text-main: #17324d;
+            --text-soft: #5f7892;
+        }
+
+        html, body {
+            min-height: 100%;
+        }
+
+        body {
+            color: var(--text-main);
+            background: 
+                radial-gradient(circle at top left, rgba(126, 232, 250, 0.25), transparent 28%),
+                radial-gradient(circle at top right, rgba(139, 92, 246, 0.12), transparent 22%),
+                linear-gradient(135deg, var(--bg-start), var(--bg-end));
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        /* Claymorphism Components */
+        .clay-card {
+            border-radius: 28px;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(233, 244, 255, 0.78));
+            border: 1px solid rgba(255, 255, 255, 0.75);
+            box-shadow: 
+                18px 18px 36px rgba(135, 170, 205, 0.18),
+                -12px -12px 28px rgba(255, 255, 255, 0.92),
+                inset 1px 1px 0 rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(12px);
+        }
+
+        .clay-panel {
+            border-radius: 24px;
+            background: linear-gradient(145deg, rgba(247, 252, 255, 0.92), rgba(229, 243, 255, 0.82));
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            box-shadow: 
+                12px 12px 28px rgba(145, 178, 210, 0.15),
+                -10px -10px 24px rgba(255, 255, 255, 0.88);
+        }
+
+        .clay-input {
+            width: 100%;
+            border-radius: 18px;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(235, 246, 255, 0.9));
+            border: 1px solid rgba(255, 255, 255, 0.85);
+            box-shadow: 
+                inset 6px 6px 12px rgba(187, 210, 230, 0.18),
+                inset -4px -4px 12px rgba(255, 255, 255, 0.92);
+            padding: 0.9rem 1rem;
+            outline: none;
+            transition: all 0.25s ease;
+            color: var(--text-main);
+            font-size: 1rem;
+        }
+
+        .clay-input:focus {
+            border-color: rgba(47, 128, 237, 0.35);
+            box-shadow: 
+                0 0 0 4px rgba(47, 128, 237, 0.12),
+                inset 6px 6px 12px rgba(187, 210, 230, 0.16),
+                inset -4px -4px 12px rgba(255, 255, 255, 0.92);
+        }
+
+        .clay-button {
+            border-radius: 9999px;
+            background: linear-gradient(135deg, var(--medical-blue), var(--teal));
+            color: white;
+            font-weight: 600;
+            padding: 0.9rem 1.25rem;
+            box-shadow: 
+                0 10px 24px rgba(47, 128, 237, 0.28),
+                0 0 22px rgba(51, 209, 198, 0.22);
+            transition: all 0.25s ease;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+            width: 100%;
+        }
+
+        .clay-button:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.01);
+            box-shadow: 
+                0 14px 30px rgba(47, 128, 237, 0.34),
+                0 0 28px rgba(139, 92, 246, 0.18);
+        }
+
+        .clay-button:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .soft-badge {
+            border-radius: 9999px;
+            background: rgba(139, 92, 246, 0.1);
+            color: var(--purple);
+            padding: 0.35rem 0.8rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .progress-shell {
+            height: 14px;
+            border-radius: 9999px;
+            overflow: hidden;
+            background: rgba(220, 235, 248, 0.9);
+            box-shadow: inset 3px 3px 8px rgba(163, 191, 217, 0.18);
+        }
+
+        .progress-bar {
+            height: 100%;
+            border-radius: 9999px;
+            background: linear-gradient(90deg, var(--teal), var(--medical-blue), var(--purple));
+            box-shadow: 0 0 18px rgba(139, 92, 246, 0.22);
+            transition: width 0.5s ease;
+        }
+
+        .floating {
+            animation: float 5s ease-in-out infinite;
+        }
+
+        .floating-delay {
+            animation: float 6.5s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+
+        /* Layout */
+        main {
+            margin: 0 auto;
+            max-width: 80rem;
+            padding: 2.5rem 1.5rem;
+        }
+
+        .header-section {
+            margin-bottom: 2.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .header-content h1 {
+            font-size: 3rem;
+            font-weight: bold;
+            letter-spacing: -0.025em;
+            color: #1e293b;
+            margin-top: 0.75rem;
+        }
+
+        .header-content p {
+            margin-top: 0.75rem;
+            font-size: 1.125rem;
+            color: #475569;
+            max-width: 42rem;
+        }
+
+        .revenue-card {
+            padding: 1.5rem;
+            align-self: flex-start;
+            min-width: 260px;
+        }
+
+        .revenue-card .label {
+            font-size: 0.875rem;
+            color: #64748b;
+            margin-bottom: 0.5rem;
+        }
+
+        .revenue-card .amount {
+            font-size: 1.875rem;
+            font-weight: bold;
+            color: #1e293b;
+        }
+
+        .revenue-card .growth {
+            font-size: 0.875rem;
+            color: #10b981;
+            margin-top: 0.25rem;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+
+        .form-section {
+            grid-column: 1;
+        }
+
+        .results-section {
+            grid-column: 1;
+        }
+
+        .form-content {
+            padding: 2rem;
+        }
+
+        .form-content h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.25rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            font-size: 0.875rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            color: #64748b;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 0.25rem;
+            cursor: pointer;
+        }
+
+        .checkbox-group label {
+            margin-bottom: 0;
+            color: #1e293b;
+        }
+
+        .error-message {
+            color: #dc2626;
+            font-size: 0.875rem;
+            margin-top: 0.75rem;
+            text-align: center;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+        }
+
+        .results-card {
+            padding: 2rem;
+        }
+
+        .results-card h3 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+
+        .risk-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .risk-score {
+            font-size: 0.875rem;
+            color: #64748b;
+            margin-bottom: 0.25rem;
+        }
+
+        .risk-number {
+            font-size: 3rem;
+            font-weight: bold;
+            color: #1e293b;
+            display: flex;
+            align-items: baseline;
+            gap: 0.5rem;
+        }
+
+        .risk-level {
+            font-size: 0.875rem;
+            color: #64748b;
+        }
+
+        .mini-cards {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+
+        .mini-card {
+            padding: 1rem;
+        }
+
+        .mini-card-label {
+            font-size: 0.75rem;
+            color: #64748b;
+            margin-bottom: 0.25rem;
+        }
+
+        .mini-card-value {
+            font-size: 1.25rem;
+            font-weight: bold;
+        }
+
+        .summary-text {
+            margin-top: 1.5rem;
+            font-size: 0.875rem;
+            color: #475569;
+            min-height: 60px;
+        }
+
+        .actions-list {
+            list-style: none;
+        }
+
+        .actions-list li {
+            margin-bottom: 0.75rem;
+        }
+
+        .action-item {
+            padding: 1rem;
+            font-size: 0.875rem;
+            color: #1e293b;
+        }
+
+        .empty-state {
+            font-size: 0.875rem;
+            color: #cbd5e1;
+        }
+
+        @media (min-width: 1024px) {
+            .header-section {
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: flex-end;
+            }
+
+            .dashboard-grid {
+                grid-template-columns: repeat(5, 1fr);
+            }
+
+            .form-section {
+                grid-column: span 3;
+            }
+
+            .results-section {
+                grid-column: span 2;
+            }
+
+            .form-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .checkbox-group {
+                grid-column: span 2;
+            }
+
+            .results-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <!-- Header Section -->
+        <section class="header-section">
+            <div class="header-content">
+                <div class="soft-badge">AI-Powered Revenue Cycle Intelligence</div>
+                <h1>RCM Denial Prediction Engine</h1>
+                <p>Predict denials before submission using secure, intelligent agents.</p>
+            </div>
+            <div class="clay-card floating revenue-card">
+                <div class="label">Estimated Revenue Protected</div>
+                <div class="amount">$128,400</div>
+                <div class="growth">↑ 14.2% this month</div>
+            </div>
+        </section>
+
+        <!-- Dashboard Grid -->
+        <div class="dashboard-grid">
+            
+            <!-- Left: Form -->
+            <div class="clay-card form-section">
+                <div class="form-content">
+                    <h2>Claim Analysis</h2>
+                    <form id="claimForm" class="form-grid">
+                        <div class="form-group">
+                            <label for="payerName">Payer Name</label>
+                            <input 
+                                type="text"
+                                id="payerName" 
+                                class="clay-input" 
+                                value="Medicare"
+                                required
+                            />
+                        </div>
+                        <div class="form-group">
+                            <label for="cptCode">CPT Code</label>
+                            <input 
+                                type="text"
+                                id="cptCode" 
+                                class="clay-input" 
+                                value="99214"
+                                required
+                            />
+                        </div>
+                        <div class="form-group">
+                            <label for="icd10Codes">ICD-10 Codes (comma sep)</label>
+                            <input 
+                                type="text"
+                                id="icd10Codes" 
+                                class="clay-input" 
+                                value="I10, E11.9"
+                                required
+                            />
+                        </div>
+                        <div class="form-group">
+                            <label for="billedAmount">Billed Amount ($)</label>
+                            <input 
+                                type="number" 
+                                id="billedAmount" 
+                                class="clay-input" 
+                                value="250"
+                                required
+                            />
+                        </div>
+                        <div class="form-group">
+                            <label for="patientAge">Patient Age</label>
+                            <input 
+                                type="number" 
+                                id="patientAge" 
+                                class="clay-input" 
+                                value="67"
+                                required
+                            />
+                        </div>
+                        <div class="form-group">
+                            <label for="providerNpi">Provider NPI</label>
+                            <input 
+                                type="text"
+                                id="providerNpi" 
+                                class="clay-input" 
+                                value="1234567890"
+                                required
+                            />
+                        </div>
+                        <div class="form-group">
+                            <label for="placeOfService">Place of Service (2 digits)</label>
+                            <input 
+                                type="text"
+                                id="placeOfService" 
+                                class="clay-input" 
+                                value="11"
+                                required
+                            />
+                        </div>
+                        <div class="checkbox-group">
+                            <input 
+                                type="checkbox" 
+                                id="priorAuthObtained"
+                                checked
+                            />
+                            <label for="priorAuthObtained">Prior Authorization Obtained</label>
+                        </div>
+
+                        <div style="grid-column: 1 / -1; margin-top: 1rem;">
+                            <button 
+                                type="submit" 
+                                class="clay-button"
+                                id="submitBtn"
+                            >
+                                Predict Denial Risk
+                            </button>
+                            <div id="error-message" class="error-message hidden"></div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right: Results -->
+            <div class="results-section">
+                <div class="results-grid">
+                    <div class="clay-card results-card">
+                        <div class="risk-header">
+                            <h3>Risk Analysis</h3>
+                            <div class="soft-badge">AI Insight</div>
+                        </div>
+                        
+                        <div class="risk-score">Predicted Denial Risk</div>
+                        <div class="risk-number">
+                            <span id="riskScore">--%</span>
+                        </div>
+                        
+                        <div class="progress-shell" style="margin: 1.5rem 0;">
+                            <div 
+                                id="progressBar"
+                                class="progress-bar" 
+                                style="width: 0%"
+                            />
+                        </div>
+
+                        <div class="mini-cards">
+                            <div class="clay-panel mini-card">
+                                <div class="mini-card-label">Confidence</div>
+                                <div class="mini-card-value" id="confidence">--</div>
+                            </div>
+                            <div class="clay-panel mini-card">
+                                <div class="mini-card-label">Status</div>
+                                <div class="mini-card-value" id="status">Awaiting</div>
+                            </div>
+                        </div>
+
+                        <p class="summary-text" id="summary">
+                            Submit a claim to generate AI risk analysis.
+                        </p>
+                    </div>
+
+                    <div class="clay-card results-card">
+                        <h3>Prevention Actions</h3>
+                        <ul class="actions-list" id="actionsList">
+                            <li class="empty-state">No actions yet.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const form = document.getElementById('claimForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const errorMsg = document.getElementById('error-message');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Analyzing...';
+            errorMsg.classList.add('hidden');
+            errorMsg.textContent = '';
+
+            try {
+                const payload = {
+                    payerName: document.getElementById('payerName').value,
+                    cptCode: document.getElementById('cptCode').value,
+                    icd10Codes: document.getElementById('icd10Codes').value
+                        .split(',')
+                        .map(s => s.trim()),
+                    billedAmount: parseFloat(document.getElementById('billedAmount').value),
+                    patientAge: parseInt(document.getElementById('patientAge').value),
+                    providerNpi: document.getElementById('providerNpi').value,
+                    placeOfService: document.getElementById('placeOfService').value,
+                    priorAuthObtained: document.getElementById('priorAuthObtained').checked,
+                };
+
+                const res = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+
+                const data = await res.json();
+                
+                if (!res.ok) {
+                    throw new Error(data.error || 'Request failed');
+                }
+
+                // Update UI with results
+                document.getElementById('riskScore').textContent = `${data.riskScore}%`;
+                document.getElementById('progressBar').style.width = `${data.riskScore}%`;
+                document.getElementById('confidence').textContent = `${Math.round(data.confidence * 100)}%`;
+                document.getElementById('status').textContent = 'Analyzed';
+                document.getElementById('summary').textContent = data.summary;
+
+                // Update actions list
+                const actionsList = document.getElementById('actionsList');
+                actionsList.innerHTML = '';
+                data.preventionActions.forEach(action => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `<div class="clay-panel action-item">${action}</div>`;
+                    actionsList.appendChild(li);
+                });
+
+            } catch (err) {
+                errorMsg.classList.remove('hidden');
+                errorMsg.textContent = err.message;
+                console.error(err);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Predict Denial Risk';
+            }
+        });
+    </script>
+</body>
+</html>
